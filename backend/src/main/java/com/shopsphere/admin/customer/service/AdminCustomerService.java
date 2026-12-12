@@ -18,11 +18,32 @@ public class AdminCustomerService {
         this.userRepository = userRepository;
     }
 
+//    @Transactional(readOnly = true)
+//    public Page<CustomerResponse> getAllCustomers(Pageable pageable) {
+//        return userRepository.findAllCustomers(pageable)
+//                .map(this::mapResponse);
+//    }
+
+
     @Transactional(readOnly = true)
-    public Page<CustomerResponse> getAllCustomers(Pageable pageable) {
-        return userRepository.findAllCustomers(pageable)
-                .map(this::mapResponse);
+    public Page<CustomerResponse> getAllCustomers(
+            String keyword,
+            Pageable pageable) {
+
+        Page<User> customers;
+
+        if (keyword == null || keyword.isBlank()) {
+            customers = userRepository.findAllCustomers(pageable);
+        } else {
+            customers = userRepository.searchCustomers(
+                    keyword.trim(),
+                    pageable
+            );
+        }
+
+        return customers.map(this::mapResponse);
     }
+
 
     @Transactional(readOnly = true)
     public CustomerResponse getCustomerById(Long customerId) {
@@ -46,5 +67,26 @@ public class AdminCustomerService {
                 user.isEnabled()
         );
     }
+
+
+    @Transactional
+    public CustomerResponse updateCustomerStatus(
+            Long customerId,
+            boolean enabled) {
+
+        User customer = userRepository.findCustomerById(customerId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Customer not found: " + customerId
+                        )
+                );
+
+        customer.setEnabled(enabled);
+
+        User updatedCustomer = userRepository.save(customer);
+
+        return mapResponse(updatedCustomer);
+    }
+
 }
 

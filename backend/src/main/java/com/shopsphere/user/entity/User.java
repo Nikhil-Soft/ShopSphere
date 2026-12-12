@@ -126,4 +126,8 @@ public class User implements UserDetails {
     public String getPhoneNumber() {
         return phoneNumber;
     }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
 }

@@ -25,14 +25,45 @@ public interface UserRepository extends JpaRepository<User, Long> {
         """)
     long countCustomers();
 
+//    @Query("""
+//        SELECT DISTINCT u
+//        FROM User u
+//        JOIN u.roles r
+//        WHERE r.name = 'ROLE_CUSTOMER'
+//        ORDER BY u.id DESC
+//        """)
+//    Page<User> findAllCustomers(Pageable pageable);
+
+
+
     @Query("""
-        SELECT DISTINCT u
-        FROM User u
-        JOIN u.roles r
-        WHERE r.name = 'ROLE_CUSTOMER'
-        ORDER BY u.id DESC
-        """)
+    SELECT DISTINCT u
+    FROM User u
+    JOIN u.roles r
+    WHERE r.name = 'ROLE_CUSTOMER'
+    ORDER BY u.id DESC
+    """)
     Page<User> findAllCustomers(Pageable pageable);
+
+
+    @Query("""
+    SELECT DISTINCT u
+    FROM User u
+    JOIN u.roles r
+    WHERE r.name = 'ROLE_CUSTOMER'
+    AND (
+        LOWER(u.firstName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+        OR LOWER(u.lastName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+        OR LOWER(u.email) LIKE LOWER(CONCAT('%', :keyword, '%'))
+        OR u.phoneNumber LIKE CONCAT('%', :keyword, '%')
+    )
+    ORDER BY u.id DESC
+    """)
+    Page<User> searchCustomers(
+            @Param("keyword") String keyword,
+            Pageable pageable
+    );
+
 
     @Query("""
         SELECT DISTINCT u

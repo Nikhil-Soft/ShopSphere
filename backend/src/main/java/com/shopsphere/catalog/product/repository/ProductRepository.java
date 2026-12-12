@@ -57,4 +57,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             @Param("categoryId") Long categoryId,
             Pageable pageable
     );
+
+    Optional<Product> findBySkuIgnoreCase(String sku);
 }
