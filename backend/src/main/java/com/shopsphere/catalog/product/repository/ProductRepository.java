@@ -1,0 +1,60 @@
+package com.shopsphere.catalog.product.repository;
+
+import com.shopsphere.catalog.product.entity.Product;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.Optional;
+
+public interface ProductRepository extends JpaRepository<Product, Long> {
+
+    boolean existsBySkuIgnoreCase(String sku);
+
+    Optional<Product> findByIdAndActiveTrue(Long id);
+
+    // Get all active products
+    Page<Product> findByActiveTrue(Pageable pageable);
+
+    long countByActiveTrue();
+
+    // Get active products by category
+    Page<Product> findByActiveTrueAndCategory_Id(
+            Long categoryId,
+            Pageable pageable
+    );
+
+    // Search active products by keyword
+    @Query("""
+        SELECT p
+        FROM Product p
+        WHERE p.active = true
+        AND (
+            LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+            OR LOWER(COALESCE(p.brand, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
+        )
+        """)
+    Page<Product> searchByKeyword(
+            @Param("keyword") String keyword,
+            Pageable pageable
+    );
+
+    // Search active products by keyword and category
+    @Query("""
+        SELECT p
+        FROM Product p
+        WHERE p.active = true
+        AND (
+            LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+            OR LOWER(COALESCE(p.brand, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
+        )
+        AND p.category.id = :categoryId
+        """)
+    Page<Product> searchByKeywordAndCategory(
+            @Param("keyword") String keyword,
+            @Param("categoryId") Long categoryId,
+            Pageable pageable
+    );
+}

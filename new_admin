@@ -1,0 +1,101 @@
+Let's fix this.
+Step 1. Check whether the admin user exists
+Run:
+SELECT id, email, first_name
+FROM users;
+
+
+If you don't see admin@shopsphere1.com, we need to create it.
+Step 2. Check available roles
+SELECT * FROM roles;
+
+
+Expected:
+1 | ROLE_CUSTOMER
+2 | ROLE_ADMIN
+
+
+Step 3. Generate BCrypt password
+Use the PasswordGenerator.java class we created earlier.
+
+Password:
+Admin@123
+
+
+Copy the generated BCrypt hash.
+Step 4. Create Admin user
+Execute this query, replacing the hash with your actual generated hash:
+INSERT INTO users (
+    first_name,
+    last_name,
+    email,
+    password,
+    enabled
+)
+VALUES (
+    'ShopSphere',
+    'Admin',
+    'admin@shopsphere1.com',
+    'PASTE_YOUR_BCRYPT_HASH',
+    true
+);
+
+
+Step 5. Assign ROLE_ADMIN
+INSERT INTO user_roles (user_id, role_id)
+SELECT u.id, r.id
+FROM users u
+CROSS JOIN roles r
+WHERE u.email = 'admin@shopsphere1.com'
+AND r.name = 'ROLE_ADMIN';
+
+
+Step 6. Verify Admin account
+SELECT
+    u.id,
+    u.email,
+    r.name AS role
+FROM users u
+JOIN user_roles ur ON ur.user_id = u.id
+JOIN roles r ON r.id = ur.role_id
+WHERE u.email = 'admin@shopsphere1.com';
+
+
+Expected result
+ id | email                    | role
+----+--------------------------+------------
+  2 | admin@shopsphere1.com    | ROLE_ADMIN
+
+
+Step 7. Generate Admin JWT
+Open Postman:
+
+POST
+http://localhost:8080/api/v1/auth/login
+
+
+Request body:
+{
+    "email": "admin@shopsphere1.com",
+    "password": "Admin@123"
+}
+
+
+Copy the accessToken from the response.
+
+Then retry:
+POST http://localhost:8080/api/v1/admin/categories
+
+
+Body:
+{
+    "name": "Electronics",
+    "description": "Electronic products",
+    "parentId": null
+}
+
+
+
+One important thing: Make sure the email you use in PostgreSQL, Postman login, and your SQL verification query is exactly the same: admin@shopsphere1.com.
+
+Once you get 201 Created, your Admin authentication and Category creation will be working!
