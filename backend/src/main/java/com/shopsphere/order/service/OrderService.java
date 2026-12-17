@@ -11,7 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import com.shopsphere.order.entity.OrderStatus;
 import java.util.List;
 
 @Service
@@ -23,17 +22,28 @@ public class OrderService {
     public OrderService(
             OrderRepository orderRepository,
             ProductRepository productRepository) {
+
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
     }
 
+    // Create order and deduct inventory
     @Transactional
     public OrderResponse createOrder(
             CreateOrderRequest request,
             User user) {
 
+        if (request.items() == null || request.items().isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Order must contain at least one product"
+            );
+        }
+
         Order order = new Order();
         order.setUser(user);
+
+        order.setPaymentMethod(PaymentMethod.COD);
+        order.setPaymentStatus(PaymentStatus.PENDING);
 
         order.setShippingFirstName(request.shippingFirstName().trim());
         order.setShippingLastName(request.shippingLastName());
@@ -47,16 +57,36 @@ public class OrderService {
 
         BigDecimal total = BigDecimal.ZERO;
 
-        for (OrderItemRequest itemRequest : request.items()) {
+        /*
+         * Lock products in ascending ID order.
+         * This helps reduce deadlocks when concurrent orders
+         * contain multiple products in different request orders.
+         */
+        List<OrderItemRequest> sortedItems = request.items()
+                .stream()
+                .sorted((a, b) ->
+                        Long.compare(a.productId(), b.productId()))
+                .toList();
 
-            if (itemRequest.quantity() > 10) {
+        for (OrderItemRequest itemRequest : sortedItems) {
+
+            Integer quantity = itemRequest.quantity();
+
+            if (quantity == null || quantity < 1) {
+                throw new IllegalArgumentException(
+                        "Product quantity must be at least 1"
+                );
+            }
+
+            if (quantity > 10) {
                 throw new IllegalArgumentException(
                         "Maximum quantity per product is 10"
                 );
             }
 
+            // Lock the product row until this transaction completes.
             Product product = productRepository
-                    .findByIdAndActiveTrue(itemRequest.productId())
+                    .findActiveByIdForUpdate(itemRequest.productId())
                     .orElseThrow(() ->
                             new IllegalArgumentException(
                                     "Product not found or inactive: "
@@ -64,9 +94,24 @@ public class OrderService {
                             )
                     );
 
+            Integer availableStock = product.getStockQuantity();
+
+            if (availableStock == null || availableStock < quantity) {
+                throw new IllegalArgumentException(
+                        "Insufficient stock for product: "
+                                + product.getName()
+                                + ". Available stock: "
+                                + (availableStock == null ? 0 : availableStock)
+                );
+            }
+
+            // Deduct inventory.
+            product.setStockQuantity(availableStock - quantity);
+
             BigDecimal unitPrice = product.getPrice();
+
             BigDecimal lineTotal = unitPrice.multiply(
-                    BigDecimal.valueOf(itemRequest.quantity())
+                    BigDecimal.valueOf(quantity)
             );
 
             OrderItem item = new OrderItem();
@@ -74,7 +119,7 @@ public class OrderService {
             item.setProductName(product.getName());
             item.setProductSku(product.getSku());
             item.setUnitPrice(unitPrice);
-            item.setQuantity(itemRequest.quantity());
+            item.setQuantity(quantity);
             item.setLineTotal(lineTotal);
 
             order.addItem(item);
@@ -84,10 +129,93 @@ public class OrderService {
 
         order.setTotalAmount(total);
 
+        /*
+         * Product updates and order creation participate
+         * in the same transaction.
+         */
         Order savedOrder = orderRepository.save(order);
 
         return mapResponse(savedOrder);
     }
+
+
+    @Transactional
+    public OrderResponse cancelOrder(Long orderId, User user) {
+
+        // Lock the order and verify ownership.
+        Order order = orderRepository
+                .findByIdAndUserIdForUpdate(orderId, user.getId())
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Order not found: " + orderId
+                        )
+                );
+
+        // Only pending orders can be cancelled.
+        if (order.getStatus() != OrderStatus.PENDING) {
+            throw new IllegalArgumentException(
+                    "Only pending orders can be cancelled"
+            );
+        }
+
+        // Do not cancel an order whose COD payment is already collected.
+        if (order.getPaymentStatus() != PaymentStatus.PENDING) {
+            throw new IllegalArgumentException(
+                    "This order cannot be cancelled because payment is already collected. "
+                            + "Refund handling is required."
+            );
+        }
+
+        // Restore stock in consistent product ID order.
+        List<OrderItem> items = order.getItems()
+                .stream()
+                .sorted((a, b) ->
+                        Long.compare(
+                                a.getProduct().getId(),
+                                b.getProduct().getId()
+                        ))
+                .toList();
+
+        for (OrderItem item : items) {
+
+            Product product = productRepository
+                    .findByIdForUpdate(item.getProduct().getId())
+                    .orElseThrow(() ->
+                            new IllegalArgumentException(
+                                    "Product not found: "
+                                            + item.getProduct().getId()
+                            )
+                    );
+
+            int currentStock = product.getStockQuantity() == null
+                    ? 0
+                    : product.getStockQuantity();
+
+            int restoredStock;
+
+            try {
+                restoredStock = Math.addExact(
+                        currentStock,
+                        item.getQuantity()
+                );
+            } catch (ArithmeticException exception) {
+                throw new IllegalArgumentException(
+                        "Stock quantity overflow for product: "
+                                + product.getName()
+                );
+            }
+
+            product.setStockQuantity(restoredStock);
+        }
+
+        // Change status only after inventory restoration succeeds.
+        order.setStatus(OrderStatus.CANCELLED);
+
+        Order cancelledOrder = orderRepository.save(order);
+
+        return mapResponse(cancelledOrder);
+    }
+
 
     @Transactional(readOnly = true)
     public List<OrderResponse> getMyOrders(User user) {
@@ -130,6 +258,8 @@ public class OrderService {
         return new OrderResponse(
                 order.getId(),
                 order.getStatus(),
+                order.getPaymentMethod(),
+                order.getPaymentStatus(),
                 order.getTotalAmount(),
                 order.getShippingFirstName(),
                 order.getShippingLastName(),
@@ -144,7 +274,6 @@ public class OrderService {
                 order.getCreatedAt()
         );
     }
-
 
     @Transactional(readOnly = true)
     public List<OrderResponse> getAllOrders() {
@@ -171,12 +300,25 @@ public class OrderService {
             Long orderId,
             OrderStatus newStatus) {
 
-        Order order = orderRepository.findById(orderId)
+//        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() ->
                         new IllegalArgumentException(
                                 "Order not found: " + orderId
                         )
                 );
+
+        /*
+         * Do not allow cancellation through this generic method.
+         * Cancellation must restore inventory through a separate workflow.
+         */
+        if (newStatus == OrderStatus.CANCELLED
+                && order.getStatus() != OrderStatus.CANCELLED) {
+
+            throw new IllegalArgumentException(
+                    "Use the order cancellation workflow to cancel an order"
+            );
+        }
 
         order.setStatus(newStatus);
 
@@ -193,7 +335,6 @@ public class OrderService {
                 .toList();
     }
 
-
     @Transactional(readOnly = true)
     public List<OrderResponse> getOrdersForCustomer(Long customerId) {
 
@@ -204,4 +345,33 @@ public class OrderService {
                 .toList();
     }
 
+    @Transactional
+    public OrderResponse markCodPaymentAsPaid(Long orderId) {
+
+//        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Order not found: " + orderId
+                        )
+                );
+
+        if (order.getPaymentMethod() != PaymentMethod.COD) {
+            throw new IllegalArgumentException(
+                    "Only COD orders can be marked as paid"
+            );
+        }
+
+        if (order.getPaymentStatus() == PaymentStatus.PAID) {
+            throw new IllegalArgumentException(
+                    "Payment is already marked as PAID"
+            );
+        }
+
+        order.setPaymentStatus(PaymentStatus.PAID);
+
+        Order updatedOrder = orderRepository.save(order);
+
+        return mapResponse(updatedOrder);
+    }
 }

@@ -15,6 +15,7 @@ public record ProductResponse(
         String brand,
         String imageUrl,
         Boolean active,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        Integer stockQuantity
 
 ) {}

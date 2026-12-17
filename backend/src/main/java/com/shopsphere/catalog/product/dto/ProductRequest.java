@@ -27,6 +27,10 @@ public record ProductRequest(
         String brand,
 
         @Size(max = 1000)
-        String imageUrl
+        String imageUrl,
+
+        @NotNull
+        @Min(0)
+        Integer stockQuantity
 
 ) {}

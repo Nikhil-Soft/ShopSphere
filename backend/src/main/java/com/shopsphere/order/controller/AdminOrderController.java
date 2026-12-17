@@ -28,8 +28,7 @@ public class AdminOrderController {
 
     // Get order details
     @GetMapping("/{id}")
-    public OrderResponse getOrderById(
-            @PathVariable Long id) {
+    public OrderResponse getOrderById(@PathVariable Long id) {
         return orderService.getOrderForAdmin(id);
     }
 
@@ -43,5 +42,11 @@ public class AdminOrderController {
                 id,
                 request.status()
         );
+    }
+
+    // Mark COD payment as paid
+    @PatchMapping("/{id}/payment")
+    public OrderResponse markPaymentAsPaid(@PathVariable Long id) {
+        return orderService.markCodPaymentAsPaid(id);
     }
 }

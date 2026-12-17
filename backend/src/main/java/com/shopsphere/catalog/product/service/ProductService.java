@@ -70,55 +70,6 @@ public class ProductService {
         return mapResponse(productRepository.save(product));
     }
 
-//    @Transactional(readOnly = true)
-//    public Page<ProductResponse> getAll(
-//            String keyword,
-//            Long categoryId,
-//            int page,
-//            int size,
-//            String sortBy,
-//            String direction) {
-//
-//        if (page < 0 || size < 1 || size > 100) {
-//            throw new IllegalArgumentException(
-//                    "Invalid pagination parameters"
-//            );
-//        }
-//
-//        if (!"name".equals(sortBy) &&
-//                !"price".equals(sortBy) &&
-//                !"createdAt".equals(sortBy)) {
-//
-//            throw new IllegalArgumentException(
-//                    "Unsupported sort field"
-//            );
-//        }
-//
-//        Sort.Direction sortDirection =
-//                "desc".equalsIgnoreCase(direction)
-//                        ? Sort.Direction.DESC
-//                        : Sort.Direction.ASC;
-//
-//        Pageable pageable = PageRequest.of(
-//                page,
-//                size,
-//                Sort.by(sortDirection, sortBy)
-//        );
-//
-//        String searchKeyword =
-//                keyword == null || keyword.isBlank()
-//                        ? null
-//                        : keyword.trim();
-//
-//        return productRepository.searchProducts(
-//                        searchKeyword,
-//                        categoryId,
-//                        pageable
-//                )
-//                .map(this::mapResponse);
-//    }
-
-
     @Transactional(readOnly = true)
     public Page<ProductResponse> getAll(
             String keyword,
@@ -191,7 +142,6 @@ public class ProductService {
         return products.map(this::mapResponse);
     }
 
-
     @Transactional(readOnly = true)
     public ProductResponse getById(Long id) {
 
@@ -240,6 +190,14 @@ public class ProductService {
             );
         }
 
+        if (request.stockQuantity() == null
+                || request.stockQuantity() < 0) {
+
+            throw new IllegalArgumentException(
+                    "Stock quantity cannot be negative"
+            );
+        }
+
         product.setName(request.name().trim());
         product.setDescription(request.description());
         product.setSku(request.sku().trim());
@@ -247,6 +205,7 @@ public class ProductService {
         product.setCategory(category);
         product.setBrand(request.brand());
         product.setImageUrl(request.imageUrl());
+        product.setStockQuantity(request.stockQuantity());
         product.setActive(true);
     }
 
@@ -265,7 +224,8 @@ public class ProductService {
                 product.getBrand(),
                 product.getImageUrl(),
                 product.getActive(),
-                product.getCreatedAt()
+                product.getCreatedAt(),
+                product.getStockQuantity()
         );
     }
 }

@@ -46,4 +46,13 @@ public class OrderController {
 
         return orderService.getMyOrder(id, user);
     }
+
+    // Customer: cancel their own order
+    @PatchMapping("/{id}/cancel")
+    public OrderResponse cancelOrder(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+
+        return orderService.cancelOrder(id, user);
+    }
 }
