@@ -3,6 +3,9 @@ export JWT_SECRET="$(openssl rand -base64 32)"
 
 docker compose up
 
+docker exec -it 5d6e053778c0 sh
+psql -h localhost -U postgres -d shopsphere
+
 npm run dev
 
 http://localhost:5173/admin/orders
@@ -16,6 +19,17 @@ git -C shopsphere/frontend commit -m "Add frontend changes"
 git add shopsphere/frontend
 git commit -m "Update frontend"
 git push origin master
+
+
+
+ALTER TABLE customer_orders
+ADD COLUMN payment_method VARCHAR(30) NOT NULL DEFAULT 'COD';
+
+ALTER TABLE customer_orders
+ADD COLUMN payment_status VARCHAR(30) NOT NULL DEFAULT 'PENDING';
+
+ALTER TABLE products
+ADD COLUMN stock_quantity INTEGER NOT NULL DEFAULT 0;
 
 
 
