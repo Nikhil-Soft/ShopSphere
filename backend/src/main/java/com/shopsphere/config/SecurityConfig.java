@@ -290,6 +290,12 @@ public class SecurityConfig {
                                 "/actuator/health"
                         ).permitAll()
 
+                        // Public access to uploaded product images
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/uploads/products/**"
+                        ).permitAll()
+
                         // Admin endpoints
                         .requestMatchers("/api/v1/admin/**")
                         .hasRole("ADMIN")
@@ -300,6 +306,10 @@ public class SecurityConfig {
                                 "/api/v1/products/**",
                                 "/api/v1/categories/**"
                         ).permitAll()
+
+                        // Wishlist APIs - authenticated customers
+                        .requestMatchers("/api/v1/wishlist/**")
+                        .hasRole("CUSTOMER")
 
                         // All remaining endpoints require authentication
                         .anyRequest().authenticated()

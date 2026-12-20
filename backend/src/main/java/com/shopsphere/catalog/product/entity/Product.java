@@ -6,6 +6,8 @@ import jakarta.persistence.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "products")
@@ -59,6 +61,38 @@ public class Product {
     @PreUpdate
     public void onUpdate() {
         updatedAt = LocalDateTime.now();
+    }
+
+    @OneToMany(
+            mappedBy = "product",
+            cascade = CascadeType.ALL,
+            orphanRemoval = true
+    )
+    @OrderBy("displayOrder ASC, id ASC")
+    private List<ProductImage> images = new ArrayList<>();
+
+    public List<ProductImage> getImages() {
+        return images;
+    }
+
+    public void setImages(List<ProductImage> images) {
+        this.images.clear();
+
+        if (images != null) {
+            for (ProductImage image : images) {
+                addImage(image);
+            }
+        }
+    }
+
+    public void addImage(ProductImage image) {
+        image.setProduct(this);
+        this.images.add(image);
+    }
+
+    public void removeImage(ProductImage image) {
+        this.images.remove(image);
+        image.setProduct(null);
     }
 
     // Getters and setters
