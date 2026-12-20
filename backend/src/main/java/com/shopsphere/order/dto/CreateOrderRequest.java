@@ -37,5 +37,8 @@ public record CreateOrderRequest(
 
         @NotEmpty(message = "Order must contain at least one item")
         @Size(max = 50, message = "Maximum 50 different items per order")
-        List<@Valid @NotNull OrderItemRequest> items
+        List<@Valid @NotNull OrderItemRequest> items,
+
+        @Size(max = 50)
+        String couponCode
 ) {}

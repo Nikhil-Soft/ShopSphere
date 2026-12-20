@@ -311,6 +311,22 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/wishlist/**")
                         .hasRole("CUSTOMER")
 
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/products/*/reviews",
+                                "/api/v1/products/*/reviews/summary"
+                        ).permitAll()
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/products/*/reviews"
+                        ).hasRole("CUSTOMER")
+
+                        .requestMatchers(
+                                HttpMethod.DELETE,
+                                "/api/v1/reviews/**"
+                        ).hasRole("CUSTOMER")
+
                         // All remaining endpoints require authentication
                         .anyRequest().authenticated()
                 )

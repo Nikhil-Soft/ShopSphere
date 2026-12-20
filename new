@@ -70,6 +70,36 @@ WHERE image_url IS NOT NULL
 
 
 
+INSERT INTO coupons (
+    code,
+    discount_type,
+    discount_value,
+    minimum_order_amount,
+    maximum_discount_amount,
+    usage_limit,
+    usage_count,
+    start_date,
+    expiry_date,
+    active,
+    created_at
+)
+VALUES (
+    'WELCOME10',
+    'PERCENTAGE',
+    10.00,
+    500.00,
+    500.00,
+    100,
+    0,
+    CURRENT_TIMESTAMP,
+    CURRENT_TIMESTAMP + INTERVAL '30 days',
+    TRUE,
+    CURRENT_TIMESTAMP
+);
+
+
+
+
 
 required
 npm install lucide-react

@@ -6,6 +6,9 @@ import com.shopsphere.order.dto.*;
 import com.shopsphere.order.entity.*;
 import com.shopsphere.order.repository.OrderRepository;
 import com.shopsphere.user.entity.User;
+import com.shopsphere.coupon.service.CouponService;
+import com.shopsphere.coupon.dto.CouponValidationResponse;
+import java.math.RoundingMode;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,13 +21,16 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
+    private final CouponService couponService;
 
     public OrderService(
             OrderRepository orderRepository,
-            ProductRepository productRepository) {
+            ProductRepository productRepository,
+            CouponService couponService) {
 
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
+        this.couponService = couponService;
     }
 
     // Create order and deduct inventory
@@ -127,6 +133,33 @@ public class OrderService {
             total = total.add(lineTotal);
         }
 
+//        order.setTotalAmount(total);
+
+        // Original subtotal calculated using database product prices.
+        BigDecimal subtotal = total.setScale(2, RoundingMode.HALF_UP);
+
+        BigDecimal discount = BigDecimal.ZERO;
+        String appliedCouponCode = null;
+
+        if (request.couponCode() != null
+                && !request.couponCode().isBlank()) {
+
+            CouponValidationResponse couponResult =
+                    couponService.applyCouponForOrder(
+                            request.couponCode(),
+                            subtotal
+                    );
+
+            discount = couponResult.discountAmount();
+            appliedCouponCode = couponResult.code();
+
+            total = couponResult.totalAfterDiscount();
+        }
+
+        // Save complete order pricing information.
+        order.setSubtotalAmount(subtotal);
+        order.setDiscountAmount(discount);
+        order.setCouponCode(appliedCouponCode);
         order.setTotalAmount(total);
 
         /*
@@ -208,7 +241,16 @@ public class OrderService {
             product.setStockQuantity(restoredStock);
         }
 
-        // Change status only after inventory restoration succeeds.
+        // Restore coupon usage if this order used a coupon.
+        if (order.getCouponCode() != null
+                && !order.getCouponCode().isBlank()
+                && order.getDiscountAmount() != null
+                && order.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0) {
+
+            couponService.releaseCouponUsage(order.getCouponCode());
+        }
+
+        // Change status only after inventory and coupon restoration succeed.
         order.setStatus(OrderStatus.CANCELLED);
 
         Order cancelledOrder = orderRepository.save(order);
@@ -260,6 +302,9 @@ public class OrderService {
                 order.getStatus(),
                 order.getPaymentMethod(),
                 order.getPaymentStatus(),
+                order.getSubtotalAmount(),
+                order.getDiscountAmount(),
+                order.getCouponCode(),
                 order.getTotalAmount(),
                 order.getShippingFirstName(),
                 order.getShippingLastName(),
