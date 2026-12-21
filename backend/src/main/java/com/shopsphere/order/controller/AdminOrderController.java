@@ -2,6 +2,7 @@ package com.shopsphere.order.controller;
 
 import com.shopsphere.order.dto.OrderResponse;
 import com.shopsphere.order.dto.UpdateOrderStatusRequest;
+import com.shopsphere.order.dto.UpdateShipmentRequest;
 import com.shopsphere.order.service.OrderService;
 
 import jakarta.validation.Valid;
@@ -42,6 +43,15 @@ public class AdminOrderController {
                 id,
                 request.status()
         );
+    }
+
+    // Update shipment and tracking information
+    @PatchMapping("/{id}/shipment")
+    public OrderResponse updateShipment(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateShipmentRequest request) {
+
+        return orderService.updateShipment(id, request);
     }
 
     // Mark COD payment as paid

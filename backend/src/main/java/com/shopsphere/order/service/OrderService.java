@@ -16,21 +16,30 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.List;
 
+import java.time.LocalDateTime;
+import com.shopsphere.order.dto.UpdateShipmentRequest;
+
+import com.shopsphere.order.repository.ShipmentHistoryRepository;
+import com.shopsphere.order.entity.ShipmentHistory;
+
 @Service
 public class OrderService {
 
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
     private final CouponService couponService;
+    private final ShipmentHistoryRepository shipmentHistoryRepository;
 
     public OrderService(
             OrderRepository orderRepository,
             ProductRepository productRepository,
-            CouponService couponService) {
+            CouponService couponService,
+            ShipmentHistoryRepository shipmentHistoryRepository) {
 
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.couponService = couponService;
+        this.shipmentHistoryRepository = shipmentHistoryRepository;
     }
 
     // Create order and deduct inventory
@@ -168,6 +177,13 @@ public class OrderService {
          */
         Order savedOrder = orderRepository.save(order);
 
+        // Record initial order status.
+        recordShipmentHistory(
+                savedOrder,
+                OrderStatus.PENDING,
+                "Order placed successfully."
+        );
+
         return mapResponse(savedOrder);
     }
 
@@ -255,6 +271,12 @@ public class OrderService {
 
         Order cancelledOrder = orderRepository.save(order);
 
+        recordShipmentHistory(
+                cancelledOrder,
+                OrderStatus.CANCELLED,
+                "Order has been cancelled."
+        );
+
         return mapResponse(cancelledOrder);
     }
 
@@ -297,6 +319,18 @@ public class OrderService {
                 ))
                 .toList();
 
+        List<ShipmentHistoryResponse> shipmentHistory =
+                shipmentHistoryRepository
+                        .findByOrder_IdOrderByCreatedAtAsc(order.getId())
+                        .stream()
+                        .map(history -> new ShipmentHistoryResponse(
+                                history.getId(),
+                                history.getStatus(),
+                                history.getDescription(),
+                                history.getCreatedAt()
+                        ))
+                        .toList();
+
         return new OrderResponse(
                 order.getId(),
                 order.getStatus(),
@@ -315,6 +349,15 @@ public class OrderService {
                 order.getShippingState(),
                 order.getShippingPostalCode(),
                 order.getShippingCountry(),
+
+                order.getCourierName(),
+                order.getTrackingNumber(),
+                order.getShippedAt(),
+                order.getDeliveredAt(),
+                order.getEstimatedDeliveryAt(),
+
+                shipmentHistory,
+
                 items,
                 order.getCreatedAt()
         );
@@ -353,10 +396,13 @@ public class OrderService {
                         )
                 );
 
-        /*
-         * Do not allow cancellation through this generic method.
-         * Cancellation must restore inventory through a separate workflow.
-         */
+        if (newStatus == null) {
+            throw new IllegalArgumentException(
+                    "Order status cannot be null"
+            );
+        }
+
+        // Cancellation must use the dedicated cancellation workflow.
         if (newStatus == OrderStatus.CANCELLED
                 && order.getStatus() != OrderStatus.CANCELLED) {
 
@@ -365,9 +411,36 @@ public class OrderService {
             );
         }
 
+        // Capture previous status before updating.
+        OrderStatus previousStatus = order.getStatus();
+
+        // Record shipment timestamp.
+        if (newStatus == OrderStatus.SHIPPED
+                && order.getShippedAt() == null) {
+
+            order.setShippedAt(LocalDateTime.now());
+        }
+
+        // Record delivery timestamp.
+        if (newStatus == OrderStatus.DELIVERED
+                && order.getDeliveredAt() == null) {
+
+            order.setDeliveredAt(LocalDateTime.now());
+        }
+
         order.setStatus(newStatus);
 
         Order updatedOrder = orderRepository.save(order);
+
+        // Record shipment history only when status changes.
+        if (previousStatus != newStatus) {
+
+            recordShipmentHistory(
+                    updatedOrder,
+                    newStatus,
+                    "Order status updated to " + newStatus.name() + "."
+            );
+        }
 
         return mapResponse(updatedOrder);
     }
@@ -418,5 +491,153 @@ public class OrderService {
         Order updatedOrder = orderRepository.save(order);
 
         return mapResponse(updatedOrder);
+    }
+
+//    @Transactional
+//    public OrderResponse updateShipment(
+//            Long orderId,
+//            UpdateShipmentRequest request) {
+//
+//        Order order = orderRepository.findByIdForUpdate(orderId)
+//                .orElseThrow(() ->
+//                        new IllegalArgumentException(
+//                                "Order not found: " + orderId
+//                        )
+//                );
+//
+//        if (order.getStatus() == OrderStatus.CANCELLED) {
+//            throw new IllegalArgumentException(
+//                    "Cannot update shipment for a cancelled order"
+//            );
+//        }
+//
+//        if (order.getStatus() == OrderStatus.DELIVERED) {
+//            throw new IllegalArgumentException(
+//                    "Cannot update shipment for an already delivered order"
+//            );
+//        }
+//
+//        OrderStatus newStatus = request.status();
+//
+//        if (newStatus != OrderStatus.SHIPPED
+//                && newStatus != OrderStatus.OUT_FOR_DELIVERY
+//                && newStatus != OrderStatus.DELIVERED) {
+//
+//            throw new IllegalArgumentException(
+//                    "Shipment status must be SHIPPED, OUT_FOR_DELIVERY or DELIVERED"
+//            );
+//        }
+//
+//        if (order.getShippedAt() == null) {
+//            order.setShippedAt(LocalDateTime.now());
+//        }
+//
+//        if (newStatus == OrderStatus.DELIVERED) {
+//            order.setDeliveredAt(LocalDateTime.now());
+//        }
+//
+//        order.setCourierName(request.courierName().trim());
+//        order.setTrackingNumber(request.trackingNumber().trim());
+//        order.setEstimatedDeliveryAt(request.estimatedDeliveryAt());
+//        order.setStatus(newStatus);
+//
+//        Order updatedOrder = orderRepository.save(order);
+//
+//        return mapResponse(updatedOrder);
+//    }
+
+    @Transactional
+    public OrderResponse updateShipment(
+            Long orderId,
+            UpdateShipmentRequest request) {
+
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Order not found: " + orderId
+                        )
+                );
+
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            throw new IllegalArgumentException(
+                    "Cannot update shipment for a cancelled order"
+            );
+        }
+
+        if (order.getStatus() == OrderStatus.DELIVERED) {
+            throw new IllegalArgumentException(
+                    "Cannot update shipment for an already delivered order"
+            );
+        }
+
+        OrderStatus newStatus = request.status();
+
+        if (newStatus != OrderStatus.SHIPPED
+                && newStatus != OrderStatus.OUT_FOR_DELIVERY
+                && newStatus != OrderStatus.DELIVERED) {
+
+            throw new IllegalArgumentException(
+                    "Shipment status must be SHIPPED, OUT_FOR_DELIVERY or DELIVERED"
+            );
+        }
+
+        OrderStatus previousStatus = order.getStatus();
+
+        if (order.getShippedAt() == null) {
+            order.setShippedAt(LocalDateTime.now());
+        }
+
+        if (newStatus == OrderStatus.DELIVERED
+                && order.getDeliveredAt() == null) {
+
+            order.setDeliveredAt(LocalDateTime.now());
+        }
+
+        order.setCourierName(request.courierName().trim());
+        order.setTrackingNumber(request.trackingNumber().trim());
+        order.setEstimatedDeliveryAt(request.estimatedDeliveryAt());
+        order.setStatus(newStatus);
+
+        Order updatedOrder = orderRepository.save(order);
+
+        // Record history only when the status actually changes.
+        if (previousStatus != newStatus) {
+
+            String description = switch (newStatus) {
+                case SHIPPED ->
+                        "Order has been handed over to the courier.";
+
+                case OUT_FOR_DELIVERY ->
+                        "Order is out for delivery.";
+
+                case DELIVERED ->
+                        "Order has been delivered successfully.";
+
+                default ->
+                        "Shipment status updated.";
+            };
+
+            recordShipmentHistory(
+                    updatedOrder,
+                    newStatus,
+                    description
+            );
+        }
+
+        return mapResponse(updatedOrder);
+    }
+
+    private void recordShipmentHistory(
+            Order order,
+            OrderStatus status,
+            String description) {
+
+        ShipmentHistory history = new ShipmentHistory();
+
+        history.setOrder(order);
+        history.setStatus(status);
+        history.setDescription(description);
+
+        shipmentHistoryRepository.save(history);
     }
 }

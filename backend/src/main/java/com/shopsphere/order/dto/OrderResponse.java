@@ -26,6 +26,14 @@ public record OrderResponse(
         String shippingState,
         String shippingPostalCode,
         String shippingCountry,
+
+        // Shipment tracking information
+        String courierName,
+        String trackingNumber,
+        LocalDateTime shippedAt,
+        LocalDateTime deliveredAt,
+        LocalDateTime estimatedDeliveryAt,
+        List<ShipmentHistoryResponse> shipmentHistory,
         List<OrderItemResponse> items,
         LocalDateTime createdAt
 ) {}
