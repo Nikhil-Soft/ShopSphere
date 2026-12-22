@@ -327,6 +327,10 @@ public class SecurityConfig {
                                 "/api/v1/reviews/**"
                         ).hasRole("CUSTOMER")
 
+                        // WebSocket handshake endpoint.
+                        // Actual STOMP authentication is handled by WebSocketJwtInterceptor.
+                        .requestMatchers("/ws", "/ws/**").permitAll()
+
                         // All remaining endpoints require authentication
                         .anyRequest().authenticated()
                 )

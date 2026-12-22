@@ -81,3 +81,8 @@ app:
 
   upload:
     dir: uploads/products
+
+# Mock Courier Tracking Configuration
+shopsphere:
+  mock-tracking:
+    interval-ms: 300000

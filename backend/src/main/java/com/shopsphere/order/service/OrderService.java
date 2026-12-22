@@ -2,6 +2,7 @@ package com.shopsphere.order.service;
 
 import com.shopsphere.catalog.product.entity.Product;
 import com.shopsphere.catalog.product.repository.ProductRepository;
+import com.shopsphere.notification.service.ShipmentUpdatePublisher;
 import com.shopsphere.order.dto.*;
 import com.shopsphere.order.entity.*;
 import com.shopsphere.order.repository.OrderRepository;
@@ -29,17 +30,20 @@ public class OrderService {
     private final ProductRepository productRepository;
     private final CouponService couponService;
     private final ShipmentHistoryRepository shipmentHistoryRepository;
+    private final ShipmentUpdatePublisher shipmentUpdatePublisher;
 
     public OrderService(
             OrderRepository orderRepository,
             ProductRepository productRepository,
             CouponService couponService,
-            ShipmentHistoryRepository shipmentHistoryRepository) {
+            ShipmentHistoryRepository shipmentHistoryRepository,
+            ShipmentUpdatePublisher shipmentUpdatePublisher) {
 
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.couponService = couponService;
         this.shipmentHistoryRepository = shipmentHistoryRepository;
+        this.shipmentUpdatePublisher = shipmentUpdatePublisher;
     }
 
     // Create order and deduct inventory
@@ -638,6 +642,14 @@ public class OrderService {
         history.setStatus(status);
         history.setDescription(description);
 
-        shipmentHistoryRepository.save(history);
+        ShipmentHistory savedHistory =
+                shipmentHistoryRepository.save(history);
+
+        shipmentUpdatePublisher.publish(
+                order,
+                status,
+                description,
+                savedHistory.getCreatedAt()
+        );
     }
 }

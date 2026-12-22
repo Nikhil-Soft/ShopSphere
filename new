@@ -103,3 +103,9 @@ VALUES (
 
 required
 npm install lucide-react
+
+
+
+npm install @stomp/stompjs
+ws://localhost:8080/ws
+/user/queue/shipment-updates
