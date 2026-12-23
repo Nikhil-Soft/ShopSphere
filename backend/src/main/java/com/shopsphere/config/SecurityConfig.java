@@ -331,6 +331,9 @@ public class SecurityConfig {
                         // Actual STOMP authentication is handled by WebSocketJwtInterceptor.
                         .requestMatchers("/ws", "/ws/**").permitAll()
 
+                        .requestMatchers("/api/v1/support/**")
+                        .hasRole("CUSTOMER")
+
                         // All remaining endpoints require authentication
                         .anyRequest().authenticated()
                 )
