@@ -14,17 +14,23 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @Transactional
 public class SupportTicketConversationService {
     private final SupportTicketRepository ticketRepository;
     private final SupportTicketMessageRepository messageRepository;
+    private final SimpMessagingTemplate messagingTemplate;
 
     public SupportTicketConversationService(SupportTicketRepository ticketRepository,
-                                            SupportTicketMessageRepository messageRepository) {
+                                            SupportTicketMessageRepository messageRepository,
+                                            SimpMessagingTemplate messagingTemplate) {
         this.ticketRepository = ticketRepository;
         this.messageRepository = messageRepository;
+        this.messagingTemplate = messagingTemplate;
     }
 
     @Transactional(readOnly = true)
@@ -53,17 +59,61 @@ public class SupportTicketConversationService {
         return addMessage(ticket, request, admin, SupportMessageSenderRole.ADMIN);
     }
 
-    private SupportTicketMessageResponse addMessage(SupportTicket ticket,
-            CreateSupportTicketMessageRequest request, User sender, SupportMessageSenderRole role) {
+//    private SupportTicketMessageResponse addMessage(SupportTicket ticket,
+//            CreateSupportTicketMessageRequest request, User sender, SupportMessageSenderRole role) {
+//        if (ticket.getStatus() == SupportTicketStatus.CLOSED) {
+//            throw new ResponseStatusException(HttpStatus.CONFLICT, "Closed tickets cannot receive new messages");
+//        }
+//        SupportTicketMessage message = new SupportTicketMessage();
+//        message.setTicket(ticket);
+//        message.setSender(sender);
+//        message.setSenderRole(role);
+//        message.setMessage(request.message().trim());
+//        return toResponse(messageRepository.save(message));
+//    }
+
+    private SupportTicketMessageResponse addMessage(
+            SupportTicket ticket,
+            CreateSupportTicketMessageRequest request,
+            User sender,
+            SupportMessageSenderRole role) {
+
         if (ticket.getStatus() == SupportTicketStatus.CLOSED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Closed tickets cannot receive new messages");
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Closed tickets cannot receive new messages"
+            );
         }
+
         SupportTicketMessage message = new SupportTicketMessage();
+
         message.setTicket(ticket);
         message.setSender(sender);
         message.setSenderRole(role);
         message.setMessage(request.message().trim());
-        return toResponse(messageRepository.save(message));
+
+        SupportTicketMessage savedMessage =
+                messageRepository.save(message);
+
+        SupportTicketMessageResponse response =
+                toResponse(savedMessage);
+
+        Long ticketId = ticket.getId();
+
+        // Publish only after the database transaction commits.
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        messagingTemplate.convertAndSend(
+                                "/topic/support/tickets/" + ticketId,
+                                response
+                        );
+                    }
+                }
+        );
+
+        return response;
     }
 
     private SupportTicket requireTicket(Long ticketId) {

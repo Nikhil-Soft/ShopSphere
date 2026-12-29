@@ -10,15 +10,14 @@ import com.shopsphere.support.entity.SupportTicketStatus;
 import com.shopsphere.support.repository.SupportTicketRepository;
 import com.shopsphere.user.entity.User;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import com.shopsphere.support.entity.SupportTicketStatus;
 
 @Service
 @Transactional
@@ -26,12 +25,16 @@ public class SupportTicketService {
 
     private final SupportTicketRepository supportTicketRepository;
     private final OrderRepository orderRepository;
+    private final SupportTicketReadReceiptService readReceiptService;
 
     public SupportTicketService(
             SupportTicketRepository supportTicketRepository,
-            OrderRepository orderRepository) {
+            OrderRepository orderRepository,
+            SupportTicketReadReceiptService readReceiptService) {
+
         this.supportTicketRepository = supportTicketRepository;
         this.orderRepository = orderRepository;
+        this.readReceiptService = readReceiptService;
     }
 
     public SupportTicketResponse createTicket(
@@ -57,7 +60,7 @@ public class SupportTicketService {
             ticket.setOrder(order);
         }
 
-        return toResponse(supportTicketRepository.save(ticket));
+        return toResponse(supportTicketRepository.save(ticket), 0L);
     }
 
     @Transactional(readOnly = true)
@@ -66,7 +69,12 @@ public class SupportTicketService {
         return supportTicketRepository
                 .findByCustomer_IdOrderByCreatedAtDesc(customer.getId())
                 .stream()
-                .map(this::toResponse)
+                .map(ticket -> toResponse(
+                        ticket,
+                        readReceiptService.getCustomerTicketUnreadCount(
+                                ticket.getId(), customer
+                        )
+                ))
                 .toList();
     }
 
@@ -82,18 +90,13 @@ public class SupportTicketService {
                         "Support ticket not found"
                 ));
 
-        return toResponse(ticket);
+        return toResponse(
+                ticket,
+                readReceiptService.getCustomerTicketUnreadCount(
+                        ticketId, customer
+                )
+        );
     }
-
-//    @Transactional(readOnly = true)
-//    public List<SupportTicketResponse> getAllTickets() {
-//
-//        return supportTicketRepository
-//                .findAllByOrderByCreatedAtDesc()
-//                .stream()
-//                .map(this::toResponse)
-//                .toList();
-//    }
 
     public SupportTicketResponse updateTicket(
             Long ticketId,
@@ -116,10 +119,12 @@ public class SupportTicketService {
             );
         }
 
-        return toResponse(ticket);
+        return toResponse(ticket, 0L);
     }
 
-    private SupportTicketResponse toResponse(SupportTicket ticket) {
+    private SupportTicketResponse toResponse(
+            SupportTicket ticket,
+            long unreadCount) {
 
         User customer = ticket.getCustomer();
 
@@ -150,16 +155,24 @@ public class SupportTicketService {
                 ticket.getStatus(),
                 ticket.getAdminReply(),
                 ticket.getCreatedAt(),
-                ticket.getUpdatedAt()
+                ticket.getUpdatedAt(),
+                unreadCount
         );
     }
 
     @Transactional(readOnly = true)
-    public Page<SupportTicketResponse> getAllTickets(Pageable pageable) {
+    public Page<SupportTicketResponse> getAllTickets(
+            Pageable pageable,
+            User admin) {
 
         return supportTicketRepository
                 .findAllByOrderByCreatedAtDesc(pageable)
-                .map(this::toResponse);
+                .map(ticket -> toResponse(
+                        ticket,
+                        readReceiptService.getAdminTicketUnreadCount(
+                                ticket.getId(), admin
+                        )
+                ));
     }
 
     @Transactional(readOnly = true)
@@ -171,16 +184,22 @@ public class SupportTicketService {
                         "Support ticket not found"
                 ));
 
-        return toResponse(ticket);
+        return toResponse(ticket, 0L);
     }
 
     @Transactional(readOnly = true)
     public Page<SupportTicketResponse> getTicketsByStatus(
             SupportTicketStatus status,
-            Pageable pageable) {
+            Pageable pageable,
+            User admin) {
 
         return supportTicketRepository
                 .findByStatusOrderByCreatedAtDesc(status, pageable)
-                .map(this::toResponse);
+                .map(ticket -> toResponse(
+                        ticket,
+                        readReceiptService.getAdminTicketUnreadCount(
+                                ticket.getId(), admin
+                        )
+                ));
     }
 }

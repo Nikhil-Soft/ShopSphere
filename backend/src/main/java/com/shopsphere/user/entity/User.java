@@ -179,14 +179,36 @@ public class User implements UserDetails {
     )
     private Set<Role> roles;
 
+//    @Override
+//    public Collection<? extends GrantedAuthority> getAuthorities() {
+//        if (roles == null) {
+//            return Set.of();
+//        }
+//
+//        return roles.stream()
+//                .map(role -> new SimpleGrantedAuthority(role.getName()))
+//                .collect(Collectors.toSet());
+//    }
+
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        if (roles == null) {
+        if (roles == null || roles.isEmpty()) {
             return Set.of();
         }
 
         return roles.stream()
-                .map(role -> new SimpleGrantedAuthority(role.getName()))
+                .map(role -> {
+                    String roleName = role.getName()
+                            .trim()
+                            .toUpperCase(java.util.Locale.ROOT);
+
+                    if (!roleName.startsWith("ROLE_")) {
+                        roleName = "ROLE_" + roleName;
+                    }
+
+                    return new SimpleGrantedAuthority(roleName);
+                })
                 .collect(Collectors.toSet());
     }
 

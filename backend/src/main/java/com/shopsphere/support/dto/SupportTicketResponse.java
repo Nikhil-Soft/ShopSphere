@@ -16,5 +16,6 @@ public record SupportTicketResponse(
         SupportTicketStatus status,
         String adminReply,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        Long unreadCount
 ) {}

@@ -2,17 +2,20 @@ package com.shopsphere.support.controller;
 
 import com.shopsphere.support.dto.SupportTicketResponse;
 import com.shopsphere.support.dto.UpdateSupportTicketRequest;
+import com.shopsphere.support.entity.SupportTicketStatus;
 import com.shopsphere.support.service.SupportTicketService;
+import com.shopsphere.user.entity.User;
 
 import jakarta.validation.Valid;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.data.domain.Sort;
-
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-import com.shopsphere.support.entity.SupportTicketStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/admin/support/tickets")
@@ -25,19 +28,6 @@ public class AdminSupportTicketController {
         this.supportTicketService = supportTicketService;
     }
 
-    // Admin: Get all tickets with pagination
-//    @GetMapping
-//    public Page<SupportTicketResponse> getAllTickets(
-//            @PageableDefault(
-//                    size = 10,
-//                    sort = "createdAt",
-//                    direction = Sort.Direction.DESC
-//            ) Pageable pageable) {
-//
-//        return supportTicketService.getAllTickets(pageable);
-//    }
-
-
     @GetMapping
     public Page<SupportTicketResponse> getAllTickets(
             @RequestParam(required = false) SupportTicketStatus status,
@@ -45,17 +35,25 @@ public class AdminSupportTicketController {
                     size = 10,
                     sort = "createdAt",
                     direction = Sort.Direction.DESC
-            ) Pageable pageable) {
+            ) Pageable pageable,
+            @AuthenticationPrincipal User admin) {
 
-        if (status != null) {
-            return supportTicketService.getTicketsByStatus(status, pageable);
+        if (admin == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authentication required"
+            );
         }
 
-        return supportTicketService.getAllTickets(pageable);
+        if (status != null) {
+            return supportTicketService.getTicketsByStatus(
+                    status, pageable, admin
+            );
+        }
+
+        return supportTicketService.getAllTickets(pageable, admin);
     }
 
-
-    // Admin: Get ticket by ID
     @GetMapping("/{id}")
     public SupportTicketResponse getTicket(
             @PathVariable Long id) {
@@ -63,7 +61,6 @@ public class AdminSupportTicketController {
         return supportTicketService.getTicketById(id);
     }
 
-    // Admin: Update ticket status and reply
     @PatchMapping("/{id}/status")
     public SupportTicketResponse updateTicket(
             @PathVariable Long id,

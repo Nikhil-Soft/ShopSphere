@@ -98,6 +98,10 @@ VALUES (
 );
 
 
+ALTER TABLE support_ticket_messages
+ADD COLUMN read_at TIMESTAMP NULL;
+
+
 
 
 
