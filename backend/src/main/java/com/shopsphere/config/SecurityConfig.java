@@ -334,6 +334,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/support/**")
                         .hasRole("CUSTOMER")
 
+                        .requestMatchers("/api/v1/users/addresses/**")
+                        .hasRole("CUSTOMER")
+
                         // All remaining endpoints require authentication
                         .anyRequest().authenticated()
                 )

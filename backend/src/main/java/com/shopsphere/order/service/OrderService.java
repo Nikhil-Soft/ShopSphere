@@ -52,6 +52,8 @@ public class OrderService {
             CreateOrderRequest request,
             User user) {
 
+        validateShippingAddress(request);
+
         if (request.items() == null || request.items().isEmpty()) {
             throw new IllegalArgumentException(
                     "Order must contain at least one product"
@@ -651,5 +653,57 @@ public class OrderService {
                 description,
                 savedHistory.getCreatedAt()
         );
+    }
+
+    private void validateShippingAddress(CreateOrderRequest request) {
+
+        if (request.shippingFirstName() == null
+                || request.shippingFirstName().isBlank()) {
+            throw new IllegalArgumentException(
+                    "Shipping first name is required"
+            );
+        }
+
+        if (request.shippingPhone() == null
+                || request.shippingPhone().isBlank()) {
+            throw new IllegalArgumentException(
+                    "Shipping phone number is required"
+            );
+        }
+
+        if (request.shippingAddressLine1() == null
+                || request.shippingAddressLine1().isBlank()) {
+            throw new IllegalArgumentException(
+                    "Shipping address is required"
+            );
+        }
+
+        if (request.shippingCity() == null
+                || request.shippingCity().isBlank()) {
+            throw new IllegalArgumentException(
+                    "Shipping city is required"
+            );
+        }
+
+        if (request.shippingState() == null
+                || request.shippingState().isBlank()) {
+            throw new IllegalArgumentException(
+                    "Shipping state is required"
+            );
+        }
+
+        if (request.shippingPostalCode() == null
+                || request.shippingPostalCode().isBlank()) {
+            throw new IllegalArgumentException(
+                    "Shipping postal code is required"
+            );
+        }
+
+        if (request.shippingCountry() == null
+                || request.shippingCountry().isBlank()) {
+            throw new IllegalArgumentException(
+                    "Shipping country is required"
+            );
+        }
     }
 }

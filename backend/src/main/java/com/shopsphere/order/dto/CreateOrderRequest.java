@@ -11,16 +11,21 @@ import java.util.List;
 public record CreateOrderRequest(
 
         @NotBlank
+        @Size(max = 100)
         String shippingFirstName,
 
+        @Size(max = 100)
         String shippingLastName,
 
         @NotBlank
+        @Size(max = 20)
         String shippingPhone,
 
         @NotBlank
+        @Size(max = 255)
         String shippingAddressLine1,
 
+        @Size(max = 255)
         String shippingAddressLine2,
 
         @NotBlank

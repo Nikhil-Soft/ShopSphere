@@ -35,31 +35,32 @@ public class Order {
     @Column(name = "payment_status", nullable = false, length = 30)
     private PaymentStatus paymentStatus = PaymentStatus.PENDING;
 
-    @Column(name = "shipping_first_name", nullable = false)
+    // Shipping address snapshot
+    @Column(name = "shipping_first_name", nullable = false, length = 100)
     private String shippingFirstName;
 
-    @Column(name = "shipping_last_name")
+    @Column(name = "shipping_last_name", length = 100)
     private String shippingLastName;
 
-    @Column(name = "shipping_phone", nullable = false)
+    @Column(name = "shipping_phone", nullable = false, length = 20)
     private String shippingPhone;
 
-    @Column(name = "shipping_address_line1", nullable = false)
+    @Column(name = "shipping_address_line1", nullable = false, length = 255)
     private String shippingAddressLine1;
 
-    @Column(name = "shipping_address_line2")
+    @Column(name = "shipping_address_line2", length = 255)
     private String shippingAddressLine2;
 
-    @Column(name = "shipping_city", nullable = false)
+    @Column(name = "shipping_city", nullable = false, length = 100)
     private String shippingCity;
 
-    @Column(name = "shipping_state", nullable = false)
+    @Column(name = "shipping_state", nullable = false, length = 100)
     private String shippingState;
 
-    @Column(name = "shipping_postal_code", nullable = false)
+    @Column(name = "shipping_postal_code", nullable = false, length = 20)
     private String shippingPostalCode;
 
-    @Column(name = "shipping_country", nullable = false)
+    @Column(name = "shipping_country", nullable = false, length = 100)
     private String shippingCountry;
 
     @OneToMany(
@@ -99,6 +100,10 @@ public class Order {
     @Column(name = "estimated_delivery_at")
     private LocalDateTime estimatedDeliveryAt;
 
+    // Optimistic locking
+    @Version
+    private Long version;
+
     @PrePersist
     public void onCreate() {
         LocalDateTime now = LocalDateTime.now();
@@ -111,6 +116,7 @@ public class Order {
         updatedAt = LocalDateTime.now();
     }
 
+    // Maintain both sides of the Order-OrderItem relationship
     public void addItem(OrderItem item) {
         items.add(item);
         item.setOrder(this);
@@ -306,5 +312,9 @@ public class Order {
 
     public void setEstimatedDeliveryAt(LocalDateTime estimatedDeliveryAt) {
         this.estimatedDeliveryAt = estimatedDeliveryAt;
+    }
+
+    public Long getVersion() {
+        return version;
     }
 }
