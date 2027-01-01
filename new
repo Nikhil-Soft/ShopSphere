@@ -119,3 +119,6 @@ SET stock_quantity = floor(random() * 101)::int
 WHERE stock_quantity = 0;
 
 npm install framer-motion
+
+git show --stat b894bc545a6316b4b47d9264cd510c381f27f430
+git show b894bc545a6316b4b47d9264cd510c381f27f430
